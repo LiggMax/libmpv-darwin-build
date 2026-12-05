@@ -7,7 +7,8 @@
 
 let
   name = "mpv";
-  packageLock = (import ../../../packages.lock.nix).${name};
+  packages = import ../../../packages.lock.nix;
+  packageLock = packages.${name};
   inherit (packageLock) version;
 
   variants = import ../../utils/constants/variants.nix;
@@ -26,6 +27,71 @@ let
   ffmpeg = callPackage ../mk-pkg-ffmpeg/default.nix { };
   uchardet = callPackage ../mk-pkg-uchardet/default.nix { };
   libass = callPackage ../mk-pkg-libass/default.nix { };
+
+  libplacebo =
+    let
+      pname = "libplacebo";
+      packageLock = packages.libplacebo;
+      inherit (packageLock) version;
+      fastFloat = callPackage ../../utils/fetch-tarball/default.nix {
+        name = "fast-float-source";
+        inherit (packages.fast-float) url sha256;
+      };
+      python = pkgs.python3.withPackages (ps: [
+        ps.glad2
+        ps.jinja2
+      ]);
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      inherit pname version;
+      src = callPackage ../../utils/fetch-tarball/default.nix {
+        name = "${pname}-source-${version}";
+        inherit (packageLock) url sha256;
+      };
+
+      nativeBuildInputs = [
+        pkgs.meson
+        pkgs.ninja
+        pkgs.pkg-config
+        python
+      ];
+
+      postPatch = ''
+        # Release tarballs omit the upstream header-only fast_float submodule.
+        mkdir -p 3rdparty/fast_float
+        cp -R ${fastFloat}/include 3rdparty/fast_float/
+        substituteInPlace meson.build \
+          --replace-fail "find_installation()" "find_installation('${python}/bin/python3')"
+      '';
+
+      configurePhase = ''
+        runHook preConfigure
+        meson setup build \
+          --native-file ${nativeFile} \
+          --cross-file ${crossFile} \
+          --prefix=$out \
+          --libdir=lib \
+          --wrap-mode=nodownload \
+          --auto-features=disabled \
+          -Ddefault_library=shared \
+          -Ddemos=false \
+          -Dopengl=enabled \
+          -Dgl-proc-addr=disabled
+        runHook postConfigure
+      '';
+
+      buildPhase = ''
+        runHook preBuild
+        meson compile -C build
+        runHook postBuild
+      '';
+
+      installPhase = ''
+        runHook preInstall
+        meson install -C build
+        runHook postInstall
+      '';
+    };
 
   nativeBuildInputs = [
     pkgs.meson
@@ -47,9 +113,6 @@ let
 
     cd $src
     patch -p1 <${../../../patches/mpv-fix-missing-objc.patch}
-    if [ "${variant}" == "${variants.audio}" ]; then
-      patch -p1 <${../../../patches/mpv-remove-libass.patch}
-    fi
     cd -
 
     cp -r $src $out
@@ -65,16 +128,18 @@ pkgs.stdenvNoCC.mkDerivation {
   name = "${pname}-${os}-${arch}-${variant}-${version}";
   pname = pname;
   inherit version;
+  passthru = { inherit libplacebo; };
   src = fixedSource;
   dontUnpack = true;
   enableParallelBuilding = true;
   inherit nativeBuildInputs;
   buildInputs =
-    [ ffmpeg ]
-    ++ pkgs.lib.optionals (variant == "video") [
-      uchardet
+    [
+      ffmpeg
       libass
-    ];
+      libplacebo
+    ]
+    ++ pkgs.lib.optionals (variant == variants.video) [ uchardet ];
   configurePhase = ''
     DISABLE_ALL_OPTIONS=(
       `# booleans`
@@ -83,7 +148,6 @@ pkgs.stdenvNoCC.mkDerivation {
       -Dlibmpv=false `# libmpv library`
       -Dbuild-date=false `# whether to include binary compile time`
       -Dtests=false `# unit tests (development only)`
-      -Dta-leak-report=false `# enable ta leak report by default (development only)`
 
       `# misc features`
       -Dcdda=disabled `# cdda support (libcdio)`
@@ -93,24 +157,23 @@ pkgs.stdenvNoCC.mkDerivation {
       -Diconv=disabled `# iconv`
       -Djavascript=disabled `# Javascript (MuJS backend)`
       -Dlcms2=disabled `# LCMS2 support`
+      -Dlibcurl=disabled `# use FFmpeg for network protocols`
       -Dlibarchive=disabled `# libarchive wrapper for reading zip files and more`
       -Dlibavdevice=disabled `# libavdevice`
       -Dlibbluray=disabled `# Bluray support`
       -Dlua=disabled `# Lua`
       -Dpthread-debug=disabled `# pthread runtime debugging wrappers`
       -Drubberband=disabled `# librubberband support`
-      -Dsdl2=disabled `# SDL2`
       -Dsdl2-gamepad=disabled `# SDL2 gamepad input`
-      -Dstdatomic=disabled `# C11 stdatomic.h`
       -Duchardet=disabled `# uchardet support`
       -Duwp=disabled `# Universal Windows Platform`
       -Dvapoursynth=disabled `# VapourSynth filter bridge`
       -Dvector=disabled `# GCC vector instructions`
-      -Dwin32-internal-pthreads=disabled `#internal pthread wrapper for win32 (Vista+)`
       -Dzimg=disabled `# libzimg support (high quality software scaler)`
       -Dzlib=disabled `# zlib`
 
       `# audio output features`
+      -Davfoundation=disabled `# retain the platform-specific audio outputs below`
       -Dalsa=disabled `# ALSA audio output`
       -Daudiounit=disabled `# AudioUnit output for iOS`
       -Dcoreaudio=disabled `# CoreAudio audio output`
@@ -145,8 +208,6 @@ pkgs.stdenvNoCC.mkDerivation {
       -Dgl-win32=disabled `# OpenGL Win32 Backend`
       -Dgl-x11=disabled `# OpenGL X11/GLX (deprecated/legacy)`
       -Djpeg=disabled `# JPEG support`
-      -Dlibplacebo=disabled `# libplacebo support`
-      -Drpi=disabled `# Raspberry Pi support`
       -Dsdl2-video=disabled `# SDL2 video output`
       -Dshaderc=disabled `# libshaderc SPIR-V compiler`
       -Dsixel=disabled `# Sixel`
@@ -158,7 +219,6 @@ pkgs.stdenvNoCC.mkDerivation {
       -Dvaapi-drm=disabled `# VAAPI (DRM/EGL support)`
       -Dvaapi-wayland=disabled `# VAAPI (Wayland support)`
       -Dvaapi-x11=disabled `# VAAPI (X11 support)`
-      -Dvaapi-x-egl=disabled `# VAAPI EGL on X11`
       -Dvulkan=disabled `# Vulkan context support`
       -Dwayland=disabled `# Wayland`
       -Dx11=disabled `# X11`
@@ -172,13 +232,9 @@ pkgs.stdenvNoCC.mkDerivation {
       -Dd3d9-hwaccel=disabled `# DXVA2 hwaccel`
       -Dgl-dxinterop-d3d9=disabled `# OpenGL/DirectX Interop Backend DXVA2 interop`
       -Dios-gl=disabled `# iOS OpenGL ES hardware decoding interop support`
-      -Drpi-mmal=disabled `# Raspberry Pi MMAL hwaccel`
       -Dvideotoolbox-gl=disabled `# Videotoolbox with OpenGL`
 
       `# macOS features`
-      -Dmacos-10-11-features=disabled `# macOS 10.11 SDK Features`
-      -Dmacos-10-12-2-features=disabled `# macOS 10.12.2 SDK Features`
-      -Dmacos-10-14-features=disabled `# macOS 10.14 SDK Features`
       -Dmacos-cocoa-cb=disabled `# macOS libmpv backend`
       -Dmacos-media-player=disabled `# macOS Media Player support`
       -Dmacos-touchbar=disabled `# macOS Touch Bar support`
@@ -259,6 +315,7 @@ pkgs.stdenvNoCC.mkDerivation {
       --native-file ${nativeFile} \
       --cross-file ${crossFile} \
       --prefix=$out \
+      --wrap-mode=nodownload \
       "''${OPTIONS[@]}" |
       tee configure.log
   '';

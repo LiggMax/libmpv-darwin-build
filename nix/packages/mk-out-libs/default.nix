@@ -56,6 +56,12 @@ if arch != archs.universal then
         mpv
         ffmpeg
         mbedtls
+        mpv.libplacebo
+        libass
+        harfbuzz
+        fribidi
+        freetype
+        libpng
       ]
       ++ pkgs.lib.optionals (flavor == flavors.encodersgpl) [
         fftoolsFfi
@@ -66,11 +72,6 @@ if arch != archs.universal then
         dav1d
         libxml2
         uchardet
-        libass
-        harfbuzz
-        fribidi
-        freetype
-        libpng
       ]
       ++ pkgs.lib.optionals (variant == variants.video && flavor == flavors.encodersgpl) [
         libvpx

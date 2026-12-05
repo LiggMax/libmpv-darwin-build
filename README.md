@@ -175,7 +175,8 @@ flowchart LR
     subgraph content[ ]
         direction LR
         A(mpv):::decoders -.-> B{{uchardet}}:::decoders
-        A                 -.-> C{{libass}}:::decoders
+        A                 --> C{{libass}}:::decoders
+        A                 --> Q1{{libplacebo}}:::decoders
         A                 -->  D(ffmpeg):::decoders
 
         E(fftools-ffi):::encoders --> D
@@ -223,7 +224,7 @@ flowchart LR
 
 - [**libass**](https://github.com/libass/libass): A library for rendering
   subtitles in videos, with support for advanced text formatting and positioning
-  features (made optional with a patch)
+  features
 
 - [**fribidi**](https://github.com/fribidi/fribidi): A library for handling
   bidirectional text (such as Arabic or Hebrew) in Unicode strings, with support
@@ -322,17 +323,6 @@ flowchart LR
 
 - We use `meson` as much as possible in order to simplify cross-compilation, at
   the cost of some heaviness regarding legacy packages
-
-## How the libass optional patch was created
-
-As the dependency of mpv on libass is deeply embedded in the code, the simplest
-solution was to:
-
-1. Remove the dynamic linking in `meson.build`.
-2. Include the `ass/ass.h` and `ass/ass_types.h` headers directly in the code
-3. Remove the call to `ass_library_version` in `player/command.c`
-4. Remove the calls to `ass_library_init`, called by `mp_ass_init`, in
-   `sub/osd_libass.c` and `sub/sd_ass.c`
 
 ## Resources
 
