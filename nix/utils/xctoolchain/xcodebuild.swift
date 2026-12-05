@@ -55,7 +55,7 @@ func parseArguments() -> (frameworkPaths: [String], outputPath: String, verbose:
 func determineArchitectureAndPlatform(for frameworkPath: String) throws -> FrameworkInfo {
   let binaryPath = try findFrameworkBinaryPath(in: frameworkPath)
   let architectures = getArchitectures(usingFileCommandFor: binaryPath)
-  let (platform, variant) = getPlatformAndVariant(
+  let (platform, variant) = try getPlatformAndVariant(
     usingVtoolFor: binaryPath, architectures: architectures)
 
   return FrameworkInfo(
@@ -68,6 +68,7 @@ func determineArchitectureAndPlatform(for frameworkPath: String) throws -> Frame
 
 // Custom errors for framework processing
 enum FrameworkError: Error {
+  case unsupportedPlatform(String)
   case pathNotFound(String)
   case unableToResolveLink(String)
 }
@@ -124,7 +125,7 @@ func getArchitectures(usingFileCommandFor binaryPath: String) -> [String] {
 }
 
 // Determine the platform and variant using `vtool` for each architecture
-func getPlatformAndVariant(usingVtoolFor binaryPath: String, architectures: [String]) -> (
+func getPlatformAndVariant(usingVtoolFor binaryPath: String, architectures: [String]) throws -> (
   platform: String, variant: String?
 ) {
   for architecture in architectures {
@@ -134,22 +135,33 @@ func getPlatformAndVariant(usingVtoolFor binaryPath: String, architectures: [Str
 
     let pipe = Pipe()
     process.standardOutput = pipe
-    try? process.run()
+    try process.run()
 
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     let output = String(data: data, encoding: .utf8) ?? ""
 
-    if output.contains("IOSSIMULATOR")
-      || (output.contains("LC_VERSION_MIN_IPHONEOS") && architecture == "x86_64")
-    {
-      return ("ios", "simulator")
-    } else if output.contains("LC_VERSION_MIN_IPHONEOS") && architecture == "arm64" {
-      return ("ios", nil)
-    } else if output.contains("LC_VERSION_MIN_MACOSX") || output.contains("MACOS") {
-      return ("macos", nil)
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+      throw FrameworkError.unsupportedPlatform("vtool failed for \(binaryPath) (\(architecture))")
+    }
+
+    for line in output.split(whereSeparator: { $0.isNewline }) {
+      let fields = line.split(whereSeparator: { $0.isWhitespace })
+      switch fields {
+      case ["platform", "IOS"]:
+        return ("ios", nil)
+      case ["platform", "IOSSIMULATOR"]:
+        return ("ios", "simulator")
+      case ["platform", "MACOS"], ["cmd", "LC_VERSION_MIN_MACOSX"]:
+        return ("macos", nil)
+      case ["cmd", "LC_VERSION_MIN_IPHONEOS"]:
+        return ("ios", architecture == "x86_64" ? "simulator" : nil)
+      default:
+        continue
+      }
     }
   }
-  return ("unknown", nil)
+  throw FrameworkError.unsupportedPlatform("Unable to identify the target platform of \(binaryPath)")
 }
 
 // Generate a unique identifier for the framework based on platform, architectures, and variant
