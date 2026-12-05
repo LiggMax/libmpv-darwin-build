@@ -49,6 +49,7 @@ let
 
     cd $src
     patch -p1 <${../../../patches/mpv-fix-missing-objc.patch}
+    patch -p1 <${../../../patches/mpv-fix-macos-clipboard.patch}
     cd -
 
     cp -r $src $out
