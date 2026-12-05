@@ -25,6 +25,7 @@ find ${DEPS} -name "*.dylib" -type f | while read DYLIB; do
     ARCHS=$(lipo -archs "${DYLIB}")
 
     # determine lowest min os version across archs
+    ARCH_MIN_OS_VERSIONS=()
     for ARCH in ${ARCHS}; do
         # determine min os version for the current arch
         ARCH_MIN_OS_VERSION=$(vtool -arch ${ARCH} -show-build "${DYLIB}" | grep minos | cut -d ' ' -f6)
@@ -38,12 +39,9 @@ find ${DEPS} -name "*.dylib" -type f | while read DYLIB; do
             exit 1
         fi
 
-        # if $MIN_OS_VERSION is null or greater than $ARCH_MIN_OS_VERSION replace it
-        MIN_OS_VERSION=
-        if [ -z "${MIN_OS_VERSION}" ] || (($(bc -l <<<"${MIN_OS_VERSION} > ${ARCH_MIN_OS_VERSION}"))); then
-            MIN_OS_VERSION=${ARCH_MIN_OS_VERSION}
-        fi
+        ARCH_MIN_OS_VERSIONS+=("${ARCH_MIN_OS_VERSION}")
     done
+    MIN_OS_VERSION=$(printf '%s\n' "${ARCH_MIN_OS_VERSIONS[@]}" | sort -V | head -n 1)
 
     # copy dylib
     mkdir -p "${FRAMEWORK_DIR}/Versions/A"

@@ -124,11 +124,13 @@ Inclusion:
     <tr>
       <td rowspan="2"><strong>macOS</strong></td>
       <td>amd64</td>
-      <td rowspan="2"><code>10.9</code></td>
-      <td rowspan="2">Required by <code>uchardet</code></td>
+      <td><code>10.15</code></td>
+      <td>Matches the media_kit macOS plugin deployment target</td>
     </tr>
     <tr>
       <td>arm64</td>
+      <td><code>11.0</code></td>
+      <td>Apple Silicon deployment target</td>
     </tr>
     <tr>
       <td><strong>iOS</strong></td>
