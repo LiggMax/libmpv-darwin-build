@@ -1,0 +1,116 @@
+diff --git a/src/opengl/gpu_tex.c b/src/opengl/gpu_tex.c
+--- a/src/opengl/gpu_tex.c
++++ b/src/opengl/gpu_tex.c
+@@ -616,6 +616,25 @@
+     return true;
+ }
+ 
++// CoreVideo exposes 8-bit NV12 planes as legacy GLES textures. These
++// formats describe imported sampling sources only, never allocation targets.
++static const struct gl_format cv_luma = {
++    GL_LUMINANCE, GL_LUMINANCE, GL_UNSIGNED_BYTE, {
++        .name = "cv-luma", .type = PL_FMT_UNORM, .opaque = true,
++        .caps = PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR,
++        .num_components = 1, .component_depth = {8}, .sample_order = {0},
++    },
++};
++
++static const struct gl_format cv_chroma = {
++    GL_LUMINANCE_ALPHA, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, {
++        .name = "cv-chroma", .type = PL_FMT_UNORM, .opaque = true,
++        .caps = PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR,
++        // update_desc exposes alpha as green for two-component sampling.
++        .num_components = 2, .component_depth = {8, 8}, .sample_order = {0, 1},
++    },
++};
++
+ pl_tex pl_opengl_wrap(pl_gpu gpu, const struct pl_opengl_wrap_params *params)
+ {
+     const gl_funcs *gl = gl_funcs_get(gpu);
+@@ -646,6 +665,16 @@
+                 glfmt = *glfmtp;
+                 break;
+             }
++        }
++
++        if (!fmt && p->gles_ver >= 30 && params->target == GL_TEXTURE_2D &&
++            !params->framebuffer) {
++            if (params->iformat == GL_LUMINANCE)
++                glfmt = &cv_luma;
++            else if (params->iformat == GL_LUMINANCE_ALPHA)
++                glfmt = &cv_chroma;
++            if (glfmt)
++                fmt = &glfmt->tmpl;
+         }
+ 
+         if (!fmt) {
+diff --git a/src/opengl/gpu_pass.c b/src/opengl/gpu_pass.c
+--- a/src/opengl/gpu_pass.c
++++ b/src/opengl/gpu_pass.c
+@@ -162,6 +162,7 @@
+     GLuint buffer;      // VBO for raw vertex pointers
+     GLuint index_buffer;
+     GLint *var_locs;
++    GLint *saved_green_swizzle;
+ };
+ 
+ void gl_pass_destroy(pl_gpu gpu, pl_pass pass)
+@@ -270,6 +271,7 @@
+ 
+     gl->UseProgram(pass_gl->program);
+     pass_gl->var_locs = pl_calloc(pass, params->num_variables, sizeof(GLint));
++    pass_gl->saved_green_swizzle = pl_calloc(pass, params->num_descriptors, sizeof(GLint));
+ 
+     for (int i = 0; i < params->num_variables; i++) {
+         pass_gl->var_locs[i] = gl->GetUniformLocation(pass_gl->program,
+@@ -453,6 +455,13 @@
+         gl->ActiveTexture(GL_TEXTURE0 + desc->binding);
+         gl->BindTexture(tex_gl->target, tex_gl->texture);
+ 
++        if (tex_gl->wrapped_tex && tex_gl->iformat == GL_LUMINANCE_ALPHA) {
++            struct pl_pass_gl *pass_gl = PL_PRIV(pass);
++            gl->GetTexParameteriv(tex_gl->target, GL_TEXTURE_SWIZZLE_G,
++                                  &pass_gl->saved_green_swizzle[index]);
++            gl->TexParameteri(tex_gl->target, GL_TEXTURE_SWIZZLE_G, GL_ALPHA);
++        }
++
+         GLint filter = filters[db->sample_mode];
+         GLint wrap = wraps[db->address_mode];
+         gl->TexParameteri(tex_gl->target, GL_TEXTURE_MIN_FILTER, filter);
+@@ -508,6 +517,11 @@
+         pl_tex tex = db->object;
+         struct pl_tex_gl *tex_gl = PL_PRIV(tex);
+         gl->ActiveTexture(GL_TEXTURE0 + desc->binding);
++        if (tex_gl->wrapped_tex && tex_gl->iformat == GL_LUMINANCE_ALPHA) {
++            struct pl_pass_gl *pass_gl = PL_PRIV(pass);
++            gl->TexParameteri(tex_gl->target, GL_TEXTURE_SWIZZLE_G,
++                              pass_gl->saved_green_swizzle[index]);
++        }
+         gl->BindTexture(tex_gl->target, 0);
+         return;
+     }
+@@ -560,10 +574,8 @@
+         update_desc(gpu, pass, i, &params->desc_bindings[i]);
+     gl->ActiveTexture(GL_TEXTURE0);
+ 
+-    if (!gl_check_err(gpu, "gl_pass_run: updating uniforms")) {
+-        RELEASE_CURRENT();
+-        return;
+-    }
++    if (!gl_check_err(gpu, "gl_pass_run: updating uniforms"))
++        goto unbind;
+ 
+     switch (pass->params.type) {
+     case PL_PASS_RASTER: {
+@@ -698,8 +710,10 @@
+         pl_unreachable();
+     }
+ 
+-    for (int i = 0; i < pass->params.num_descriptors; i++)
++unbind:
++    // Multiple descriptors may refer to the same external texture.
++    for (int i = pass->params.num_descriptors - 1; i >= 0; i--)
+         unbind_desc(gpu, pass, i, &params->desc_bindings[i]);
+     gl->ActiveTexture(GL_TEXTURE0);
+ 
+     gl->UseProgram(0);

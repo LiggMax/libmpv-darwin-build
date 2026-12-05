@@ -6,6 +6,7 @@
 
 let
   pname = "libplacebo";
+  oses = import ../../utils/constants/oses.nix;
   packages = import ../../../packages.lock.nix;
   packageLock = packages.${pname};
   inherit (packageLock) version;
@@ -31,6 +32,9 @@ pkgs.stdenvNoCC.mkDerivation {
     name = "${pname}-source-${version}";
     inherit (packageLock) url sha256;
   };
+
+  patches = pkgs.lib.optional (os == oses.ios)
+    ../../../patches/libplacebo-ios-gl-luminance.patch;
 
   nativeBuildInputs = [
     pkgs.meson
