@@ -85,13 +85,18 @@
     sha256 = "a420fcf7103e54e775c383e3751729b8fb2dcd087f6165befd13f28315f754f5";
   };
   mpv = {
-    version = "0.42.0";
-    url = "https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz";
-    sha256 = "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd";
+    version = "0.42.0-git-fada47d";
+    url = "https://github.com/mpv-player/mpv/archive/fada47d1580c5a3dce64c19ddeb5393b1757cd24.tar.gz";
+    sha256 = "8e712c7cb190501c0f8adcb549d97360ae3cae1bbf1e9d269422c614a8646aa5";
   };
   uchardet = {
     version = "0.0.8";
     url = "https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz";
     sha256 = "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0";
+  };
+  vulkan-headers = {
+    version = "74d8a6cb930c68ef617b202c3ff3c59d919e086b";
+    url = "https://github.com/KhronosGroup/Vulkan-Headers/archive/74d8a6cb930c68ef617b202c3ff3c59d919e086b.tar.gz";
+    sha256 = "75967a8288ff16044a86d1af462b96d2e75c435937efb75f2bb4102ab0382f29";
   };
 }

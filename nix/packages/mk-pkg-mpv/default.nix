@@ -37,6 +37,10 @@ let
         name = "fast-float-source";
         inherit (packages.fast-float) url sha256;
       };
+      vulkanHeaders = callPackage ../../utils/fetch-tarball/default.nix {
+        name = "vulkan-headers-source";
+        inherit (packages.vulkan-headers) url sha256;
+      };
       python = pkgs.python3.withPackages (ps: [
         ps.glad2
         ps.jinja2
@@ -57,9 +61,10 @@ let
       ];
 
       postPatch = ''
-        # Release tarballs omit the upstream header-only fast_float submodule.
-        mkdir -p 3rdparty/fast_float
+        # The source archive omits upstream submodules. Vulkan stubs still need headers.
+        mkdir -p 3rdparty/fast_float 3rdparty/Vulkan-Headers
         cp -R ${fastFloat}/include 3rdparty/fast_float/
+        cp -R ${vulkanHeaders}/include ${vulkanHeaders}/registry 3rdparty/Vulkan-Headers/
         substituteInPlace meson.build \
           --replace-fail "find_installation()" "find_installation('${python}/bin/python3')"
       '';
