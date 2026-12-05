@@ -135,19 +135,17 @@ Inclusion:
     <tr>
       <td><strong>iOS</strong></td>
       <td>arm64</td>
-      <td><code>9.0</code></td>
-      <td>Required by <code>ffmpeg</code></td>
+      <td><code>16.0</code></td>
+      <td>Required by FFmpeg's <code>scale_vt</code> filter</td>
     </tr>
     <tr>
       <td rowspan="2"><strong>iOS Simulator</strong></td>
       <td>amd64</td>
-      <td><code>9.0</code></td>
-      <td>Required by <code>ffmpeg</code></td>
+      <td rowspan="2"><code>16.0</code></td>
+      <td rowspan="2">Matches the iOS device deployment target</td>
     </tr>
     <tr>
       <td>arm64</td>
-      <td><code>12.0</code></td>
-      <td>Required by <code>xcodebuild -create-xcframework</code></td>
     </tr>
   </tbody>
 </table>
