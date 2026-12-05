@@ -18,7 +18,7 @@ jobs:
   ci:
     name: ci
     # https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md
-    runs-on: macos-15
+    runs-on: macos-latest
     permissions:
       contents: write
     steps:
