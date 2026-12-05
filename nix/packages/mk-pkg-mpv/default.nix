@@ -235,6 +235,9 @@ pkgs.stdenvNoCC.mkDerivation {
     fi
 
     if [ "${os}" == "${oses.macos}" ]; then
+      export MACOS_SDK="${pkgs.darwin.xcode}/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+      MACOS_SDK_VERSION=$(${pkgs.jq}/bin/jq -er '.Version' "$MACOS_SDK/SDKSettings.json")
+      export MACOS_SDK_VERSION
       OPTIONS+=("''${MACOS_OPTIONS[@]}")
       if [ "${variant}" == "${variants.video}" ]; then
         OPTIONS+=("''${MACOS_VIDEO_OPTIONS[@]}")

@@ -1,23 +1,30 @@
 diff --git a/meson.build b/meson.build
 --- a/meson.build
 +++ b/meson.build
-@@ -1577,7 +1577,7 @@
+@@ -1579,15 +1579,14 @@
+ 
  
  # macOS features
- macos_sdk_version_py = ''
+-macos_sdk_version_py = ''
 -if darwin
-+if darwin and not get_option('swift-build').disabled()
-     macos_sdk_version_py = find_program(join_paths(source_root, 'TOOLS', 'macos-sdk-version.py'),
-                                                    required: true)
- endif
-@@ -1594,9 +1594,12 @@
-     message('Detected macOS sdk path: ' + macos_sdk_path)
- endif
- 
+-    macos_sdk_version_py = find_program(join_paths(source_root, 'TOOLS', 'macos-sdk-version.py'),
+-                                                   required: true)
+-endif
+-
+ macos_sdk_path = ''
+ macos_sdk_version = '0.0'
+-if darwin and macos_sdk_version_py.found()
 +if darwin
 +    add_languages('objc', native: false)
 +endif
-+
++if darwin and cc.get_define('__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__') != ''
++    macos_sdk_version_py = find_program(join_paths(source_root, 'TOOLS', 'macos-sdk-version.py'),
++                                        required: true)
+     macos_sdk_info = run_command(macos_sdk_version_py, check: true).stdout().split(',')
+     macos_sdk_path = macos_sdk_info[0]
+     macos_sdk_version = macos_sdk_info[1]
+@@ -1599,7 +1598,6 @@
+ 
  if macos_sdk_version != '0.0'
      message('Detected macOS SDK: ' + macos_sdk_version)
 -    add_languages('objc', native: false)
